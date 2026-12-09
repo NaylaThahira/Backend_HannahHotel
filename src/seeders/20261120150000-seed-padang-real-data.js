@@ -315,7 +315,6 @@ module.exports = {
             description:
               'Ruang ibadah luas, sejuk, dan bersih dengan perlengkapan salat serta akses wudhu yang nyaman.',
             icon: 'Sparkles',
-            price: '',
             imageUrl: facilityMusholaImg,
             facilities: JSON.stringify([
               { name: 'Karpet Sajadah Bersih', icon: 'Check' },
@@ -331,7 +330,6 @@ module.exports = {
             description:
               'Area tunggu ber-AC dengan sofa nyaman serta layanan resepsionis yang siap melayani setiap saat.',
             icon: 'ShieldCheck',
-            price: '',
             imageUrl: facilityResepsionisImg,
             facilities: JSON.stringify([
               { name: 'Resepsionis 24 Jam', icon: 'ShieldCheck' },
@@ -347,7 +345,6 @@ module.exports = {
             description:
               'Fasilitas parkir kendaraan tamu di area belakang gedung yang tertata dan aman.',
             icon: 'Car',
-            price: '',
             imageUrl: facilityLoungeImg,
             facilities: JSON.stringify([
               { name: 'Parkir Belakang Gedung', icon: 'Car' },
@@ -362,7 +359,6 @@ module.exports = {
             description:
               'Hiburan Smart TV di setiap kamar serta koneksi internet nirkabel cepat di seluruh area hotel.',
             icon: 'Wifi',
-            price: '',
             imageUrl: facilitySmartTvImg,
             facilities: JSON.stringify([
               { name: 'Smart TV', icon: 'Tv' },

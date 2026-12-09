@@ -6,7 +6,13 @@ module.exports = (sequelize, DataTypes) => {
 
     Package.init({
         name: DataTypes.STRING,
+        category: {
+            type: DataTypes.STRING,
+            allowNull: false,
+            defaultValue: 'Paket Lainnya',
+        },
         location: DataTypes.STRING,
+        price: DataTypes.STRING,
         description: DataTypes.TEXT,
         included: DataTypes.JSON,
         imageUrl: DataTypes.STRING

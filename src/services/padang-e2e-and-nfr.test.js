@@ -138,7 +138,6 @@ test('Padang real data seeder, Admin -> DB -> Public E2E flow, branch isolation,
           name: 'Fasilitas Uji E2E Padang',
           description: 'Deskripsi fasilitas uji dari Admin Padang',
           icon: 'Sparkles',
-          price: 'Gratis',
           facilities: JSON.stringify([{ name: 'AC', icon: 'Wind' }]),
         }),
       });

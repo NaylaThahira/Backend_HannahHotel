@@ -2,39 +2,14 @@
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
-  async up (queryInterface, Sequelize) {
-    await queryInterface.bulkInsert('Rooms', [
-      {
-        name: "Superior Room",
-        price: "Rp396.000,-/RN",
-        description: "Kamar nyaman dengan fasilitas lengkap untuk perjalanan bisnis maupun liburan Anda.",
-        imageUrl: "/uploads/rooms/superior-room.jpg",
-        isFeatured: true,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      },
-      {
-        name: "Deluxe Room",
-        price: "Rp466.000,-/RN",
-        description: "Ruang lebih luas dengan interior elegan untuk pengalaman menginap yang istimewa.",
-        imageUrl: "/uploads/rooms/deluxe-room.jpg",
-        isFeatured: true,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      },
-      {
-        name: "Executive Room",
-        price: "Rp858.000,-/RN",
-        description: "Pengalaman mewah dengan ruang tamu terpisah. Cocok untuk Anda yang menginginkan layanan eksklusif dan privasi tiada tara.",
-        imageUrl: "/uploads/rooms/suite-room.jpg",
-        isFeatured: true,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      }
-    ], {});
+  async up(queryInterface) {
+    // Superseded by 20261210010000-seed-complete-admin-snapshot.js (real Admin data for Painan & Padang).
+    // Kept as a safe no-op when Rooms already exist so `db:seed:all` stays idempotent.
+    const [existing] = await queryInterface.sequelize.query('SELECT COUNT(*)::int AS count FROM "Rooms"');
+    if (existing[0] && existing[0].count > 0) return;
   },
 
-  async down (queryInterface, Sequelize) {
-    await queryInterface.bulkDelete('Rooms', null, {});
-  }
+  async down() {
+    // Managed by 20261210010000-seed-complete-admin-snapshot.js
+  },
 };

@@ -2,36 +2,13 @@
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
-  async up (queryInterface, Sequelize) {
-    await queryInterface.bulkInsert('Settings', [
-      {
-        key: 'footer_about',
-        value: 'Hannah Hotel Syariah dengan Fasilitas terlengkap dikelasnya. Tengah kota. Akses ke tempat Wisata lebih dekat. Kenyamanan anda lebih kami utamakan.',
-        createdAt: new Date(),
-        updatedAt: new Date()
-      },
-      {
-        key: 'footer_address',
-        value: 'Jl.Ilyas yakup no.24 Painan',
-        createdAt: new Date(),
-        updatedAt: new Date()
-      },
-      {
-        key: 'footer_phone',
-        value: '0811 661 7717',
-        createdAt: new Date(),
-        updatedAt: new Date()
-      },
-      {
-        key: 'footer_email',
-        value: 'info@hannahhotel.id',
-        createdAt: new Date(),
-        updatedAt: new Date()
-      }
-    ], {});
+  async up(queryInterface) {
+    // Superseded by 20261210010000-seed-complete-admin-snapshot.js (complete idempotent Settings upsert).
+    const [existing] = await queryInterface.sequelize.query('SELECT COUNT(*)::int AS count FROM "Settings"');
+    if (existing[0] && existing[0].count > 0) return;
   },
 
-  async down (queryInterface, Sequelize) {
-    await queryInterface.bulkDelete('Settings', null, {});
-  }
+  async down() {
+    // Managed by 20261210010000-seed-complete-admin-snapshot.js
+  },
 };

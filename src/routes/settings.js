@@ -40,6 +40,7 @@ const PADANG_SETTINGS_KEYS = new Set([
   'contact_padang_map_longitude',
   'contact_padang_map_url',
   'contact_padang_map_label',
+  'package_category_copy_padang_json',
 ]);
 
 const PAINAN_SETTINGS_KEYS = new Set([
@@ -76,6 +77,7 @@ const PAINAN_SETTINGS_KEYS = new Set([
   'contact_map_url',
   'contact_map_label',
   'contact_fields_json',
+  'package_category_copy_json',
 ]);
 
 // Configure Multer for memory upload
@@ -215,6 +217,18 @@ router.put('/', authenticateJWT, async (req, res) => {
         return res.status(400).json({ error: 'Maksimal 5 field dengan nama, jenis, dan ID unik yang valid' });
       }
     }
+    for (const key of keys.filter(k => k === 'package_category_copy_json' || k === 'package_category_copy_padang_json')) {
+      let parsedCopy;
+      try {
+        parsedCopy = JSON.parse(req.body[key]);
+      } catch {
+        return res.status(400).json({ error: 'Format konten kategori paket tidak valid' });
+      }
+      if (!parsedCopy || typeof parsedCopy !== 'object' || Array.isArray(parsedCopy)) {
+        return res.status(400).json({ error: 'Data konten kategori paket harus berupa objek JSON' });
+      }
+    }
+
     const rows = Object.entries(updates).map(([key, value]) => ({
       key,
       value: value === null || value === undefined ? '' : String(value)
@@ -230,7 +244,7 @@ router.put('/', authenticateJWT, async (req, res) => {
       });
     }
 
-    await revalidateFrontend(['settings']);
+    await revalidateFrontend(['settings', 'packages']);
     res.json({ message: 'Settings updated successfully' });
   } catch (error) {
     console.error(error);

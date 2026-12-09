@@ -35,7 +35,7 @@ router.get('/', async (req, res) => {
     if (location && !['padang', 'painan'].includes(location)) return res.status(400).json({ error: 'Lokasi tidak valid' });
     const facilities = await db.Facility.findAll({
       where: location ? { location } : {},
-      attributes: ['id', 'name', 'location', 'description', 'icon', 'imageUrl', 'price', 'facilities'],
+      attributes: ['id', 'name', 'location', 'description', 'icon', 'imageUrl', 'facilities'],
       order: [['id', 'ASC']]
     });
     res.json(facilities);
@@ -67,12 +67,9 @@ router.get('/:id', async (req, res) => {
 router.post('/', authenticateJWT, upload.single('image'), async (req, res) => {
   try {
     if (req.body.location && req.body.location !== req.user.location) return res.status(403).json({ error: 'Anda hanya dapat mengelola cabang sendiri' });
-    const { name, description, icon, price } = req.body;
+    const { name, description, icon } = req.body;
     if (typeof name !== 'string' || !name.trim() || name.length > 200 || typeof description !== 'string' || !description.trim() || description.length > 5000) {
       return res.status(400).json({ error: 'Nama (maks 200 karakter) dan deskripsi (maks 5000 karakter) wajib diisi.' });
-    }
-    if (price !== undefined && (typeof price !== 'string' || price.length > 100)) {
-      return res.status(400).json({ error: 'Format harga tidak valid.' });
     }
 
     const newFacility = await db.Facility.create({
@@ -80,7 +77,6 @@ router.post('/', authenticateJWT, upload.single('image'), async (req, res) => {
       name: name.trim(),
       description: description.trim(),
       icon: icon || null,
-      price: typeof price === 'string' ? price.trim() : '',
       imageUrl: req.file ? await processImage(req.file.buffer) : '',
       facilities: parseFacilities(req.body.facilities)
     });
@@ -101,15 +97,12 @@ router.put('/:id', authenticateJWT, upload.single('image'), async (req, res) => 
     const facility = await db.Facility.findByPk(req.params.id);
     if (!facility || facility.location !== req.user.location) return res.status(404).json({ error: 'Facility not found' });
 
-    const { name, description, icon, price } = req.body;
+    const { name, description, icon } = req.body;
     if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 200)) {
       return res.status(400).json({ error: 'Nama fasilitas tidak valid (maks 200 karakter).' });
     }
     if (description !== undefined && (typeof description !== 'string' || !description.trim() || description.length > 5000)) {
       return res.status(400).json({ error: 'Deskripsi fasilitas tidak valid (maks 5000 karakter).' });
-    }
-    if (price !== undefined && (typeof price !== 'string' || price.length > 100)) {
-      return res.status(400).json({ error: 'Format harga tidak valid.' });
     }
     let imageUrl = facility.imageUrl;
     if (req.file) {
@@ -121,7 +114,6 @@ router.put('/:id', authenticateJWT, upload.single('image'), async (req, res) => 
       name: name !== undefined ? name.trim() : facility.name,
       description: description !== undefined ? description.trim() : facility.description,
       icon: icon === undefined ? facility.icon : icon,
-      price: price !== undefined ? price.trim() : facility.price,
       imageUrl,
       facilities: parseFacilities(req.body.facilities, facility.facilities || [])
     });

@@ -42,11 +42,15 @@ function removeImage(imageUrl) {
 router.get('/', async (req, res) => {
     try {
         const location = req.query.location;
+        const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
         if (location && !['padang', 'painan'].includes(location)) return res.status(400).json({ error: 'Lokasi tidak valid' });
+        const where = {};
+        if (location) where.location = location;
+        if (category) where.category = category;
         res.json(await db.Package.findAll({
-            where: location ? { location } : {},
-            attributes: ['id', 'name', 'location', 'description', 'imageUrl'],
-            order: [['id', 'ASC']]
+            where,
+            attributes: ['id', 'name', 'category', 'location', 'price', 'description', 'included', 'imageUrl'],
+            order: [['category', 'ASC'], ['id', 'ASC']]
         }));
     } catch (error) {
         console.error(error);
@@ -77,9 +81,20 @@ router.post('/', authenticateJWT, upload.single('image'), async (req, res) => {
         if (typeof req.body.name !== 'string' || !req.body.name.trim() || req.body.name.length > 200 || typeof req.body.description !== 'string' || !req.body.description.trim() || req.body.description.length > 5000) {
             return res.status(400).json({ error: 'Nama (maks 200 karakter) dan deskripsi (maks 5000 karakter) wajib diisi.' });
         }
+        if (req.body.price !== undefined && (typeof req.body.price !== 'string' || req.body.price.length > 100)) {
+            return res.status(400).json({ error: 'Format harga paket tidak valid (maks 100 karakter).' });
+        }
+        if (req.body.category !== undefined && (typeof req.body.category !== 'string' || req.body.category.trim().length > 80)) {
+            return res.status(400).json({ error: 'Kategori paket tidak valid (maks 80 karakter).' });
+        }
+        const categoryValue = typeof req.body.category === 'string' && req.body.category.trim()
+            ? req.body.category.trim()
+            : 'Paket Lainnya';
         const item = await db.Package.create({
             location: req.user.location,
             name: req.body.name.trim(),
+            category: categoryValue,
+            price: typeof req.body.price === 'string' ? req.body.price.trim() : '',
             description: req.body.description.trim(),
             included: parseIncluded(req.body.included),
             imageUrl: req.file ? await processImage(req.file.buffer) : ''
@@ -104,13 +119,24 @@ router.put('/:id', authenticateJWT, upload.single('image'), async (req, res) => 
         if (req.body.description !== undefined && (typeof req.body.description !== 'string' || !req.body.description.trim() || req.body.description.length > 5000)) {
             return res.status(400).json({ error: 'Deskripsi paket tidak valid (maks 5000 karakter).' });
         }
+        if (req.body.price !== undefined && (typeof req.body.price !== 'string' || req.body.price.length > 100)) {
+            return res.status(400).json({ error: 'Format harga paket tidak valid (maks 100 karakter).' });
+        }
+        if (req.body.category !== undefined && (typeof req.body.category !== 'string' || req.body.category.trim().length > 80)) {
+            return res.status(400).json({ error: 'Kategori paket tidak valid (maks 80 karakter).' });
+        }
         let imageUrl = item.imageUrl;
         if (req.file) {
             imageUrl = await processImage(req.file.buffer);
             removeImage(item.imageUrl);
         }
+        const nextCategory = req.body.category !== undefined
+            ? (req.body.category.trim() || 'Paket Lainnya')
+            : (item.category || 'Paket Lainnya');
         await item.update({
             name: req.body.name !== undefined ? req.body.name.trim() : item.name,
+            category: nextCategory,
+            price: req.body.price !== undefined ? req.body.price.trim() : item.price,
             description: req.body.description !== undefined ? req.body.description.trim() : item.description,
             included: parseIncluded(req.body.included, item.included || []),
             imageUrl

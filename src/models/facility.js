@@ -10,10 +10,9 @@ module.exports = (sequelize, DataTypes) => {
   }
   Facility.init({
     name: DataTypes.STRING,
-        location: DataTypes.STRING,
+    location: DataTypes.STRING,
     description: DataTypes.TEXT,
     icon: DataTypes.STRING,
-    price: DataTypes.STRING,
     imageUrl: DataTypes.STRING,
     facilities: DataTypes.JSON
   }, {
