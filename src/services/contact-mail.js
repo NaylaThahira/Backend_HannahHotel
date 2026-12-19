@@ -10,14 +10,20 @@ function buildContactMessage(settings, values) {
     { id: 'phone', label: settings.contact_phone_label || 'Nomor HP / WhatsApp', type: 'tel', required: true },
     { id: 'message', label: settings.contact_message_label || 'Pesan Anda', type: 'textarea', required: true },
   ];
-  if (settings.contact_fields_json) fields = JSON.parse(settings.contact_fields_json);
+  if (settings.contact_fields_json) {
+    try {
+      fields = JSON.parse(settings.contact_fields_json);
+    } catch {
+      throw new Error('Konfigurasi formulir kontak tidak valid.');
+    }
+  }
   if (!Array.isArray(fields) || fields.length > 5 || !fields.some(field => field.type === 'email')) {
     throw new Error('Formulir harus memiliki field email. Hubungi hotel melalui nomor telepon.');
   }
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Isian formulir tidak valid.');
   let replyTo;
   const lines = fields.map(field => {
-    const raw = values[field.id];
+    const raw = Object.prototype.hasOwnProperty.call(values, field.id) ? values[field.id] : undefined;
     if (raw !== undefined && typeof raw !== 'string') throw new Error('Isian formulir tidak valid.');
     const value = (raw || '').trim();
     if ((field.required || field.type === 'email') && !value) throw new Error(`Lengkapi ${field.label}.`);
@@ -45,8 +51,12 @@ async function sendContactMail(message) {
     auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
     connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
   });
-  const result = await transport.sendMail({ ...message, from: { name: 'Website Hannah Hotel', address: process.env.SMTP_USER } });
-  if (!result.accepted || !result.accepted.length) throw new Error('Email was not accepted');
+  try {
+    const result = await transport.sendMail({ ...message, from: { name: 'Website Hannah Hotel', address: process.env.SMTP_USER } });
+    if (!result.accepted || !result.accepted.length) throw new Error('Email was not accepted');
+  } finally {
+    transport.close();
+  }
 }
 
 module.exports = { buildContactMessage, sendContactMail };

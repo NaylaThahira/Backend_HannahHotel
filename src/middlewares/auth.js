@@ -40,7 +40,7 @@ function invalidateAdminSessionCache(adminId) {
 function revokeAdminToken(token) {
   if (!token || typeof token !== 'string') return;
   try {
-    const decoded = jwt.verify(token, getJwtSecret());
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
     if (decoded && decoded.jti) {
       const expiresAt = decoded.exp ? decoded.exp * 1000 : Date.now() + 24 * 60 * 60 * 1000;
       revokedTokenIds.set(decoded.jti, expiresAt);
@@ -74,8 +74,11 @@ const authenticateJWT = async (req, res, next) => {
   if (!token) return res.status(401).json({ success: false, message: 'Silakan masuk sebagai admin.' });
   let payload;
   try {
-    payload = jwt.verify(token, getJwtSecret());
+    payload = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
   } catch {
+    return res.status(401).json({ success: false, message: 'Sesi tidak valid atau kedaluwarsa.' });
+  }
+  if (!payload || typeof payload.exp !== 'number') {
     return res.status(401).json({ success: false, message: 'Sesi tidak valid atau kedaluwarsa.' });
   }
   if (payload.jti && isTokenRevoked(payload.jti)) {
@@ -91,9 +94,13 @@ const authenticateJWT = async (req, res, next) => {
       plainAdmin = admin.get({ plain: true });
       adminSessionCache.set(payload.id, { admin: plainAdmin, expiresAt: now + CACHE_TTL_MS });
     }
+    if (plainAdmin.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Hak akses admin diperlukan.' });
+    }
     if (plainAdmin.location !== expectedLocation) {
       return res.status(403).json({ success: false, message: 'Akses lokasi ditolak.' });
     }
+    res.setHeader('Cache-Control', 'no-store');
     req.user = plainAdmin;
     next();
   } catch (error) {

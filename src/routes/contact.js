@@ -1,9 +1,11 @@
 const router = require('express').Router();
+const { Op } = require('sequelize');
 const db = require('../models');
 const { buildContactMessage, sendContactMail } = require('../services/contact-mail');
 
 const attempts = new Map();
 const windowMs = 10 * 60 * 1000;
+const MAX_TRACKED_IPS = 10000;
 const cleanup = setInterval(() => {
   for (const [ip, entry] of attempts) if (entry.expires <= Date.now()) attempts.delete(ip);
 }, windowMs);
@@ -17,10 +19,18 @@ router.post('/', async (req, res) => {
     res.set('Retry-After', String(Math.ceil((current.expires - now) / 1000)));
     return res.status(429).json({ error: 'Terlalu banyak percobaan. Silakan coba lagi dalam beberapa menit.' });
   }
+  if (!attempts.has(req.ip) && attempts.size >= MAX_TRACKED_IPS) {
+    const oldest = attempts.keys().next().value;
+    if (oldest) attempts.delete(oldest);
+  }
   current.count++;
   attempts.set(req.ip, current);
   try {
-    const rows = await db.Setting.findAll();
+    // Only fetch contact_* settings instead of scanning the entire Settings table
+    const rows = await db.Setting.findAll({
+      where: { key: { [Op.like]: 'contact_%' } },
+      attributes: ['key', 'value'],
+    });
     const settings = Object.fromEntries(rows.map(row => [row.key, row.value]));
     let message;
     try {

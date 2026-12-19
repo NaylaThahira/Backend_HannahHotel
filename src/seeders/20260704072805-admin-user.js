@@ -23,7 +23,7 @@ module.exports = {
             email,
             ...(columns.username ? { username: `admin${location}` } : {}),
             password,
-            role: location === 'painan' ? 'superadmin' : 'admin',
+            role: 'admin',
             ...(columns.location ? { location } : {}),
             createdAt: now,
             updatedAt: now,

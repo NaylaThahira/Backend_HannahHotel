@@ -7,24 +7,24 @@ const sharp = require('sharp');
 const db = require('../models');
 const { authenticateJWT } = require('../middlewares/auth');
 const { revalidateFrontend } = require('../services/revalidate');
-const { isPositiveIntId, isSafeUploadUrl, safeDeleteUpload } = require('../utils/security');
+const {
+  SHARP_MAX_INPUT_PIXELS,
+  isPositiveIntId,
+  isSafeUploadUrl,
+  isAllowedRasterImageFile,
+  generateUploadFilename,
+  safeDeleteUpload,
+} = require('../utils/security');
 
-// Configure Multer for memory upload
 const storage = multer.memoryStorage();
 
 const upload = multer({
-  storage: storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const filetypes = /jpeg|jpg|png|webp/;
-    const mimetype = filetypes.test(file.mimetype);
-    const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
-
-    if (mimetype && extname) {
-      return cb(null, true);
-    }
-    cb(new Error("Only image files are allowed!"));
-  }
+    if (isAllowedRasterImageFile(file)) return cb(null, true);
+    cb(new Error('Only image files are allowed!'));
+  },
 });
 
 // GET all rooms (listing attributes only)
@@ -36,7 +36,7 @@ router.get('/', async (req, res) => {
     const rooms = await db.Room.findAll({
       where: location ? { location } : {},
       attributes: ['id', 'name', 'location', 'price', 'description', 'imageUrl', 'facilities', 'isFeatured'],
-      order: [['id', 'ASC']]
+      order: [['id', 'ASC']],
     });
     res.json(rooms);
   } catch (error) {
@@ -52,7 +52,7 @@ router.get('/count', async (req, res) => {
     if (location && !['padang', 'painan'].includes(location)) return res.status(400).json({ error: 'Lokasi tidak valid' });
     if (req.adminLocation === 'padang' && location !== 'padang') return res.status(403).json({ error: 'Akses lokasi ditolak' });
     const count = await db.Room.count({
-      where: location ? { location } : {}
+      where: location ? { location } : {},
     });
     res.json({ count });
   } catch (error) {
@@ -62,8 +62,12 @@ router.get('/count', async (req, res) => {
 });
 
 router.get('/manage', authenticateJWT, async (req, res) => {
-  try { res.json(await db.Room.findAll({ where: { location: req.user.location }, order: [['id', 'ASC']] })); }
-  catch (error) { console.error(error); res.status(500).json({ error: 'Gagal mengambil kamar' }); }
+  try {
+    res.json(await db.Room.findAll({ where: { location: req.user.location }, order: [['id', 'ASC']] }));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Gagal mengambil kamar' });
+  }
 });
 
 // GET single room
@@ -71,7 +75,9 @@ router.get('/:id', async (req, res) => {
   try {
     if (!isPositiveIntId(req.params.id)) return res.status(400).json({ error: 'ID kamar tidak valid' });
     const room = await db.Room.findByPk(req.params.id);
-    if (!room || (req.user && room.location !== req.user.location) || (req.adminLocation === 'padang' && room.location !== 'padang')) return res.status(404).json({ error: 'Room not found' });
+    if (!room || (req.user && room.location !== req.user.location) || (req.adminLocation === 'padang' && room.location !== 'padang')) {
+      return res.status(404).json({ error: 'Room not found' });
+    }
     res.json(room);
   } catch (error) {
     console.error(error);
@@ -79,23 +85,36 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// Helper function to process image
-const processImage = async (buffer) => {
+const processImage = async (buffer, location) => {
   const uploadPath = path.join(__dirname, '../../public/uploads/rooms');
   if (!fs.existsSync(uploadPath)) {
     fs.mkdirSync(uploadPath, { recursive: true });
   }
 
-  const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-  const filename = `${uniqueSuffix}.webp`;
+  const filename = generateUploadFilename(`room-${location}`, 'webp');
   const filePath = path.join(uploadPath, filename);
 
-  await sharp(buffer)
-    .resize(1920, null, { withoutEnlargement: true }) // max width 1920px
+  await sharp(buffer, { limitInputPixels: SHARP_MAX_INPUT_PIXELS })
+    .rotate()
+    .resize(1920, null, { withoutEnlargement: true })
     .webp({ quality: 80 })
     .toFile(filePath);
 
   return '/uploads/rooms/' + filename;
+};
+
+const parseFacilitiesArray = (raw, fallback = []) => {
+  if (raw === undefined) return fallback;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return fallback;
+    return parsed
+      .filter((item) => typeof item === 'string' && item.trim())
+      .map((item) => item.trim().slice(0, 120))
+      .slice(0, 50);
+  } catch {
+    return fallback;
+  }
 };
 
 const normalizeDetailImageUrls = (input, allowedExistingUrls = []) => {
@@ -118,22 +137,12 @@ const normalizeDetailImageUrls = (input, allowedExistingUrls = []) => {
     .slice(0, 4);
 };
 
-const getUploadedDetailImages = async (files = []) => {
-  if (!files || files.length === 0) return [];
-
-  const imageUrls = [];
-  for (const file of files.slice(0, 4)) {
-    imageUrls.push(await processImage(file.buffer));
-  }
-
-  return imageUrls;
-};
-
 // POST new room
 router.post('/', authenticateJWT, upload.fields([
   { name: 'image', maxCount: 1 },
-  { name: 'detailImages', maxCount: 4 }
+  { name: 'detailImages', maxCount: 4 },
 ]), async (req, res) => {
+  const newlyUploaded = [];
   try {
     const { name, price, description, isFeatured, facilities } = req.body;
     if (typeof name !== 'string' || !name.trim() || name.length > 200 || typeof description !== 'string' || !description.trim() || description.length > 5000) {
@@ -142,50 +151,69 @@ router.post('/', authenticateJWT, upload.fields([
     if (price !== undefined && (typeof price !== 'string' || price.length > 100)) {
       return res.status(400).json({ error: 'Format harga tidak valid.' });
     }
-    if (isFeatured === 'true' || isFeatured === true) {
-      const count = await db.Room.count({ where: { location: req.user.location, isFeatured: true } });
-      if (count >= 2) return res.status(400).json({ error: 'Maksimal 2 kamar pilihan per lokasi.' });
-    }
+
+    const wantFeatured = isFeatured === 'true' || isFeatured === true;
     let imageUrl = '';
-
-    if (req.files && req.files.image && req.files.image[0]) {
-      imageUrl = await processImage(req.files.image[0].buffer);
-    }
-
-    let parsedFacilities = [];
-    if (facilities) {
-      try {
-        parsedFacilities = JSON.parse(facilities);
-      } catch (e) {
-        console.error("Failed to parse facilities", e);
-      }
-    }
-
     let parsedDetailImageUrls = [];
-    if (req.files && req.files.detailImages && req.files.detailImages.length > 0) {
-      parsedDetailImageUrls = await getUploadedDetailImages(req.files.detailImages);
+
+    try {
+      if (req.files?.image?.[0]) {
+        imageUrl = await processImage(req.files.image[0].buffer, req.user.location);
+        newlyUploaded.push(imageUrl);
+      }
+      if (req.files?.detailImages?.length) {
+        for (const file of req.files.detailImages.slice(0, 4)) {
+          const url = await processImage(file.buffer, req.user.location);
+          newlyUploaded.push(url);
+          parsedDetailImageUrls.push(url);
+        }
+      }
+    } catch {
+      for (const u of newlyUploaded) safeDeleteUpload(u, 'rooms');
+      return res.status(400).json({ error: 'File gambar rusak atau format tidak didukung.' });
     }
 
-    const roomPayload = {
-      location: req.user.location,
-      createdByAdminId: req.user.id,
-      name: name.trim(),
-      price: typeof price === 'string' ? price.trim() : '',
-      description: description.trim(),
-      imageUrl,
-      isFeatured: isFeatured === 'true' || isFeatured === true,
-      facilities: parsedFacilities
-    };
+    const parsedFacilities = parseFacilitiesArray(facilities, []);
 
-    if (db.Room.rawAttributes && db.Room.rawAttributes.detailImageUrls) {
-      roomPayload.detailImageUrls = parsedDetailImageUrls;
-    }
+    const newRoom = await db.sequelize.transaction(async (transaction) => {
+      if (wantFeatured) {
+        // Lock existing branch featured rows to prevent TOCTOU race condition exceeding cap of 2
+        const featuredRows = await db.Room.findAll({
+          where: { location: req.user.location, isFeatured: true },
+          attributes: ['id'],
+          lock: transaction.LOCK.UPDATE,
+          transaction,
+        });
+        if (featuredRows.length >= 2) {
+          const err = new Error('Maksimal 2 kamar pilihan per lokasi.');
+          err.statusCode = 400;
+          throw err;
+        }
+      }
 
-    const newRoom = await db.Room.create(roomPayload);
-    await revalidateFrontend(['rooms', 'branches']);
+      const roomPayload = {
+        location: req.user.location,
+        createdByAdminId: req.user.id,
+        name: name.trim(),
+        price: typeof price === 'string' ? price.trim() : '',
+        description: description.trim(),
+        imageUrl,
+        isFeatured: wantFeatured,
+        facilities: parsedFacilities,
+      };
+      if (db.Room.rawAttributes && db.Room.rawAttributes.detailImageUrls) {
+        roomPayload.detailImageUrls = parsedDetailImageUrls;
+      }
+      return db.Room.create(roomPayload, { transaction });
+    });
 
+    revalidateFrontend(['rooms', 'branches']);
     res.status(201).json(newRoom);
   } catch (error) {
+    for (const u of newlyUploaded) safeDeleteUpload(u, 'rooms');
+    if (error.statusCode === 400) {
+      return res.status(400).json({ error: error.message });
+    }
     console.error(error);
     res.status(500).json({ error: 'Failed to create room' });
   }
@@ -194,12 +222,11 @@ router.post('/', authenticateJWT, upload.fields([
 // PUT update room
 router.put('/:id', authenticateJWT, upload.fields([
   { name: 'image', maxCount: 1 },
-  { name: 'detailImages', maxCount: 4 }
+  { name: 'detailImages', maxCount: 4 },
 ]), async (req, res) => {
+  const newlyUploaded = [];
   try {
     if (!isPositiveIntId(req.params.id)) return res.status(400).json({ error: 'ID kamar tidak valid' });
-    const room = await db.Room.findByPk(req.params.id);
-    if (!room || (req.user && room.location !== req.user.location) || (req.adminLocation === 'padang' && room.location !== 'padang')) return res.status(404).json({ error: 'Room not found' });
 
     const { name, price, description, isFeatured, facilities, detailImageUrls } = req.body;
     if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 200)) {
@@ -212,67 +239,104 @@ router.put('/:id', authenticateJWT, upload.fields([
       return res.status(400).json({ error: 'Format harga tidak valid.' });
     }
 
-    // Check limit if trying to set as featured
-    const tryingToFeature = isFeatured === 'true' || isFeatured === true;
-    if (tryingToFeature && !room.isFeatured) {
-      const featuredCount = await db.Room.count({ where: { isFeatured: true, location: req.user.location } });
-      if (featuredCount >= 2) {
-        return res.status(400).json({ error: 'Maximum 2 featured rooms allowed.' });
+    const existingCheck = await db.Room.findByPk(req.params.id);
+    if (!existingCheck || existingCheck.location !== req.user.location) {
+      return res.status(404).json({ error: 'Room not found' });
+    }
+
+    let uploadedMainUrl = null;
+    let uploadedDetailImages = [];
+    try {
+      if (req.files?.image?.[0]) {
+        uploadedMainUrl = await processImage(req.files.image[0].buffer, req.user.location);
+        newlyUploaded.push(uploadedMainUrl);
       }
-    }
-
-    let imageUrl = room.imageUrl; // Keep old image by default
-    if (req.files && req.files.image && req.files.image[0]) {
-      imageUrl = await processImage(req.files.image[0].buffer);
-      safeDeleteUpload(room.imageUrl, 'rooms');
-    }
-
-    let parsedFacilities = room.facilities || [];
-    if (facilities !== undefined) {
-      try {
-        parsedFacilities = typeof facilities === 'string' ? JSON.parse(facilities) : facilities;
-      } catch (e) {
-        console.error("Failed to parse facilities in PUT", e);
-      }
-    }
-
-    const existingDetailUrls = Array.isArray(room.detailImageUrls) ? room.detailImageUrls : [];
-    let parsedDetailImageUrls = existingDetailUrls;
-    if (req.files && req.files.detailImages && req.files.detailImages.length > 0) {
-      const retainedUrls = detailImageUrls !== undefined
-        ? normalizeDetailImageUrls(detailImageUrls, existingDetailUrls)
-        : [];
-      const uploadedDetailImages = await getUploadedDetailImages(req.files.detailImages);
-      parsedDetailImageUrls = [...retainedUrls, ...uploadedDetailImages].slice(0, 4);
-
-      const retainedSet = new Set(parsedDetailImageUrls);
-      for (const oldUrl of existingDetailUrls) {
-        if (!retainedSet.has(oldUrl)) {
-          safeDeleteUpload(oldUrl, 'rooms');
+      if (req.files?.detailImages?.length) {
+        for (const file of req.files.detailImages.slice(0, 4)) {
+          const url = await processImage(file.buffer, req.user.location);
+          newlyUploaded.push(url);
+          uploadedDetailImages.push(url);
         }
       }
-    } else if (detailImageUrls !== undefined) {
-      parsedDetailImageUrls = normalizeDetailImageUrls(detailImageUrls, existingDetailUrls);
+    } catch {
+      for (const u of newlyUploaded) safeDeleteUpload(u, 'rooms');
+      return res.status(400).json({ error: 'File gambar rusak atau format tidak didukung.' });
     }
 
-    const roomPayload = {
-      name: name !== undefined ? name.trim() : room.name,
-      price: price !== undefined ? price.trim() : room.price,
-      description: description !== undefined ? description.trim() : room.description,
-      imageUrl,
-      isFeatured: isFeatured === undefined ? room.isFeatured : tryingToFeature,
-      facilities: parsedFacilities
-    };
+    const filesToDeleteAfterCommit = [];
+    const updatedRoom = await db.sequelize.transaction(async (transaction) => {
+      const room = await db.Room.findByPk(req.params.id, { lock: transaction.LOCK.UPDATE, transaction });
+      if (!room || room.location !== req.user.location) {
+        const err = new Error('Room not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    if (db.Room.rawAttributes && db.Room.rawAttributes.detailImageUrls) {
-      roomPayload.detailImageUrls = parsedDetailImageUrls;
+      const tryingToFeature = isFeatured === 'true' || isFeatured === true;
+      if (tryingToFeature && !room.isFeatured) {
+        const featuredRows = await db.Room.findAll({
+          where: { isFeatured: true, location: req.user.location },
+          attributes: ['id'],
+          lock: transaction.LOCK.UPDATE,
+          transaction,
+        });
+        if (featuredRows.length >= 2) {
+          const err = new Error('Maximum 2 featured rooms allowed.');
+          err.statusCode = 400;
+          throw err;
+        }
+      }
+
+      const imageUrl = uploadedMainUrl || room.imageUrl;
+      if (uploadedMainUrl && room.imageUrl && room.imageUrl !== uploadedMainUrl) {
+        filesToDeleteAfterCommit.push(room.imageUrl);
+      }
+
+      const existingDetailUrls = Array.isArray(room.detailImageUrls) ? room.detailImageUrls : [];
+      let parsedDetailImageUrls = existingDetailUrls;
+      if (uploadedDetailImages.length > 0) {
+        const retainedUrls = detailImageUrls !== undefined
+          ? normalizeDetailImageUrls(detailImageUrls, existingDetailUrls)
+          : [];
+        parsedDetailImageUrls = [...retainedUrls, ...uploadedDetailImages].slice(0, 4);
+      } else if (detailImageUrls !== undefined) {
+        parsedDetailImageUrls = normalizeDetailImageUrls(detailImageUrls, existingDetailUrls);
+      }
+
+      const nextDetailSet = new Set(parsedDetailImageUrls);
+      for (const oldUrl of existingDetailUrls) {
+        if (!nextDetailSet.has(oldUrl)) {
+          filesToDeleteAfterCommit.push(oldUrl);
+        }
+      }
+
+      const roomPayload = {
+        name: name !== undefined ? name.trim() : room.name,
+        price: price !== undefined ? price.trim() : room.price,
+        description: description !== undefined ? description.trim() : room.description,
+        imageUrl,
+        isFeatured: isFeatured === undefined ? room.isFeatured : tryingToFeature,
+        facilities: parseFacilitiesArray(facilities, room.facilities || []),
+      };
+      if (db.Room.rawAttributes && db.Room.rawAttributes.detailImageUrls) {
+        roomPayload.detailImageUrls = parsedDetailImageUrls;
+      }
+
+      await room.update(roomPayload, { transaction });
+      return room;
+    });
+
+    for (const oldFile of filesToDeleteAfterCommit) {
+      safeDeleteUpload(oldFile, 'rooms');
     }
 
-    await room.update(roomPayload);
-    await revalidateFrontend(['rooms', 'branches']);
-
-    res.json(room);
+    revalidateFrontend(['rooms', 'branches']);
+    res.json(updatedRoom);
   } catch (error) {
+    for (const u of newlyUploaded) safeDeleteUpload(u, 'rooms');
+    if (error.statusCode === 400 || error.statusCode === 404) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
     console.error(error);
     res.status(500).json({ error: 'Failed to update room' });
   }
@@ -283,19 +347,19 @@ router.delete('/:id', authenticateJWT, async (req, res) => {
   try {
     if (!isPositiveIntId(req.params.id)) return res.status(400).json({ error: 'ID kamar tidak valid' });
     const room = await db.Room.findByPk(req.params.id);
-    if (!room || (req.user && room.location !== req.user.location) || (req.adminLocation === 'padang' && room.location !== 'padang')) return res.status(404).json({ error: 'Room not found' });
+    if (!room || room.location !== req.user.location) return res.status(404).json({ error: 'Room not found' });
 
-    // Delete main image and detail images safely from disk
     const imagesToDelete = [
       room.imageUrl,
-      ...(Array.isArray(room.detailImageUrls) ? room.detailImageUrls : [])
+      ...(Array.isArray(room.detailImageUrls) ? room.detailImageUrls : []),
     ];
+
+    await room.destroy();
     for (const imgUrl of imagesToDelete) {
       safeDeleteUpload(imgUrl, 'rooms');
     }
 
-    await room.destroy();
-    await revalidateFrontend(['rooms', 'branches']);
+    revalidateFrontend(['rooms', 'branches']);
     res.json({ message: 'Room deleted successfully' });
   } catch (error) {
     console.error(error);

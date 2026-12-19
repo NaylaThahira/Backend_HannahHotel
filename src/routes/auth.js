@@ -8,6 +8,9 @@ const { COOKIE_OPTIONS, getJwtSecret } = require('../utils/security');
 const { authenticateJWT, primeAdminSessionCache, revokeAdminToken } = require('../middlewares/auth');
 const { loginRateLimiter, recordFailedLogin, recordSuccessfulLogin, recordLogout } = require('../middlewares/rateLimiter');
 
+// Precomputed dummy bcrypt hash for constant-time login response when username does not exist
+const DUMMY_BCRYPT_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8uW7r5G1aL0oG4c8yI4xK6sY4zV8W6';
+
 // POST /api/auth/login
 router.post('/login', loginRateLimiter, async (req, res) => {
   try {
@@ -24,20 +27,17 @@ router.post('/login', loginRateLimiter, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Username dan password harus diisi' });
     }
 
-    const admin = await db.Admin.findOne({ where: { username: username.trim().toLowerCase() } });
-    if (!admin) {
-      recordFailedLogin(req);
-      return res.status(401).json({ success: false, message: 'Kredensial tidak valid' });
-    }
-
-    const isMatch = await bcrypt.compare(password, admin.password);
-    if (!isMatch) {
+    const admin = await db.Admin.scope('withPassword').findOne({ where: { username: username.trim().toLowerCase() } });
+    const hashToCompare = admin && admin.password ? admin.password : DUMMY_BCRYPT_HASH;
+    const isMatch = await bcrypt.compare(password, hashToCompare);
+    if (!admin || !isMatch) {
       recordFailedLogin(req);
       return res.status(401).json({ success: false, message: 'Kredensial tidak valid' });
     }
 
     const expectedLocation = req.adminLocation || req.body.location || admin.location;
     if ((req.body.location && req.body.location !== admin.location) || (expectedLocation !== admin.location)) {
+      recordFailedLogin(req);
       return res.status(403).json({ success: false, message: 'Akun ini tidak memiliki akses ke admin lokasi tersebut.' });
     }
     recordSuccessfulLogin(req);

@@ -21,16 +21,17 @@
     "cors": "^2.8.6",
     "debug": "~2.6.9",
     "dotenv": "^17.4.2",
-    "express": "^4.22.2",
+    "express": "^4.22.3",
     "http-errors": "~1.6.3",
     "jsonwebtoken": "^9.0.3",
-    "morgan": "^1.11.0",
-    "multer": "^2.2.0",
-    "nodemailer": "^10.0.12",
-    "pg": "^8.22.0",
+    "morgan": "^1.12.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.8",
+    "pg": "^8.23.1",
     "pg-hstore": "^2.3.4",
+    "sanitize-html": "^2.19.0",
     "sequelize": "^6.37.8",
-    "sharp": "^0.35.3"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "nodemon": "^3.1.14",

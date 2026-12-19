@@ -1,25 +1,26 @@
 const loginAttempts = new Map();
-const logoutTimes = new Map();
 
-const LOGOUT_COOLDOWN_MS = 7000; // 7 seconds
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+const IDLE_ENTRY_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const MAX_TRACKED_KEYS = 10000;
 
 // Use Express req.ip (never read spoofable x-forwarded-for directly)
 const getClientIp = (req) => {
   return req.ip || req.socket?.remoteAddress || 'unknown';
 };
 
+// Scope rate limits by IP and IP+username so external attackers cannot globally lock out legitimate admins
 const getRateKeys = (req) => {
-  const keys = [`ip:${getClientIp(req)}`];
+  const ip = getClientIp(req);
+  const keys = [`ip:${ip}`];
   const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
   if (rawUsername && rawUsername.length <= 100) {
-    keys.push(`user:${rawUsername}`);
+    keys.push(`ip_user:${ip}:${rawUsername}`);
   }
   return keys;
 };
 
 const loginRateLimiter = (req, res, next) => {
-  const ip = getClientIp(req);
   const now = Date.now();
 
   for (const key of getRateKeys(req)) {
@@ -36,19 +37,6 @@ const loginRateLimiter = (req, res, next) => {
     }
   }
 
-  // Check logout cooldown per IP
-  const logoutTime = logoutTimes.get(ip);
-  if (logoutTime) {
-    const timeSinceLogout = now - logoutTime;
-    if (timeSinceLogout < LOGOUT_COOLDOWN_MS) {
-      const remainingSeconds = Math.ceil((LOGOUT_COOLDOWN_MS - timeSinceLogout) / 1000);
-      return res.status(429).json({
-        success: false,
-        message: `Silakan tunggu ${remainingSeconds} detik sebelum login kembali.`
-      });
-    }
-  }
-
   next();
 };
 
@@ -58,7 +46,11 @@ const recordFailedLogin = (req) => {
   for (const key of getRateKeys(req)) {
     let record = loginAttempts.get(key);
     if (!record) {
-      record = { attempts: 0, penaltyUntil: 0, penaltyLevel: 0 };
+      if (loginAttempts.size >= MAX_TRACKED_KEYS) {
+        const oldestKey = loginAttempts.keys().next().value;
+        if (oldestKey) loginAttempts.delete(oldestKey);
+      }
+      record = { attempts: 0, penaltyUntil: 0, penaltyLevel: 0, lastAttemptAt: now };
       loginAttempts.set(key, record);
     }
 
@@ -68,6 +60,7 @@ const recordFailedLogin = (req) => {
     }
 
     record.attempts += 1;
+    record.lastAttemptAt = now;
 
     if (record.attempts >= 5) {
       if (record.penaltyLevel === 0) {
@@ -87,22 +80,17 @@ const recordSuccessfulLogin = (req) => {
   }
 };
 
-const recordLogout = (req) => {
-  const ip = getClientIp(req);
-  logoutTimes.set(ip, Date.now());
-};
+// No-op kept for backwards compatibility; unauthenticated logout must not DoS IP logins
+const recordLogout = () => {};
 
-// Periodic cleanup to prevent unbounded in-memory Map growth
+// Periodic cleanup evicting both expired penalties and idle partial-failure entries
 const cleanupInterval = setInterval(() => {
   const now = Date.now();
   for (const [key, record] of loginAttempts.entries()) {
-    if (record.penaltyUntil > 0 && record.penaltyUntil <= now) {
+    const penaltyExpired = record.penaltyUntil > 0 && record.penaltyUntil <= now;
+    const idleExpired = record.penaltyUntil === 0 && now - record.lastAttemptAt >= IDLE_ENTRY_TTL_MS;
+    if (penaltyExpired || idleExpired) {
       loginAttempts.delete(key);
-    }
-  }
-  for (const [ip, time] of logoutTimes.entries()) {
-    if (now - time >= LOGOUT_COOLDOWN_MS) {
-      logoutTimes.delete(ip);
     }
   }
 }, CLEANUP_INTERVAL_MS);

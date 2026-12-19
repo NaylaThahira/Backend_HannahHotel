@@ -26,7 +26,7 @@ module.exports = {
         name: 'Admin Painan',
         email: 'admin@hannahhotelpainan.com',
         username: 'adminpainan',
-        role: 'superadmin',
+        role: 'admin',
         location: 'painan',
       },
       {
