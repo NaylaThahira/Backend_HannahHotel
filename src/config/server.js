@@ -57,7 +57,6 @@ const PADANG_SETTINGS_KEYS = new Set([
   'footer_phone_padang',
   'footer_email_padang',
   'footer_links_padang',
-  'footer_show_newsletter_padang',
   'home_hero_title_padang',
   'home_hero_subtitle_padang',
   'home_hero_image_padang',

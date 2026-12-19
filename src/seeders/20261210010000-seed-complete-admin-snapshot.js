@@ -1,6 +1,7 @@
 'use strict';
 
 const bcrypt = require('bcryptjs');
+const recoveredAboutSettings = require('../data/recovered-about-settings.json');
 
 /**
  * Complete Idempotent Admin Snapshot Seeder (Painan & Padang)
@@ -255,7 +256,7 @@ module.exports = {
     }
 
     // -------------------------------------------------------------------------
-    // 3. FACILITIES (7 Painan + 4 Padang)
+    // 3. FACILITIES (5 Painan + 4 Padang)
     // -------------------------------------------------------------------------
     const facilities = [
       {
@@ -264,7 +265,7 @@ module.exports = {
         description:
           'Kamar nyaman dan luas dengan berbagai pilihan tipe untuk kebutuhan Anda.',
         icon: 'BedDouble',
-        imageUrl: null,
+        imageUrl: '/uploads/facilities/painan-room.webp',
         facilities: [],
       },
       {
@@ -273,7 +274,7 @@ module.exports = {
         description:
           'Ruang pertemuan berfasilitas lengkap untuk acara bisnis dan sosial.',
         icon: 'Users',
-        imageUrl: null,
+        imageUrl: '/uploads/facilities/painan-meeting room.webp',
         facilities: [],
       },
       {
@@ -282,7 +283,7 @@ module.exports = {
         description:
           'Tempat bersantai menikmati sajian lezat dan kopi berkualitas.',
         icon: 'Coffee',
-        imageUrl: null,
+        imageUrl: '/uploads/facilities/painan-cafe.webp',
         facilities: [],
       },
       {
@@ -291,7 +292,7 @@ module.exports = {
         description:
           'Area kolam renang yang bersih untuk bersantai bersama keluarga.',
         icon: 'Waves',
-        imageUrl: null,
+        imageUrl: '/uploads/facilities/painan-swimming-pool.webp',
         facilities: [],
       },
       {
@@ -300,27 +301,11 @@ module.exports = {
         description:
           'Peralatan kebugaran modern untuk menjaga rutinitas sehat Anda.',
         icon: 'Dumbbell',
-        imageUrl: null,
+        imageUrl: '/uploads/facilities/painan-fitness.webp',
         facilities: [],
       },
       {
-        name: 'Free WiFi',
-        location: 'painan',
-        description: 'Internet cepat gratis tersedia di seluruh area hotel.',
-        icon: 'Wifi',
-        imageUrl: null,
-        facilities: [],
-      },
-      {
-        name: 'Free Parking',
-        location: 'painan',
-        description: 'Area parkir luas dan aman khusus untuk tamu hotel.',
-        icon: 'Car',
-        imageUrl: null,
-        facilities: [],
-      },
-      {
-        name: "Mushola Syari'ah",
+        name: "Musholla",
         location: 'padang',
         description:
           'Ruang ibadah luas, sejuk, dan bersih dengan perlengkapan salat serta akses wudhu yang nyaman.',
@@ -370,6 +355,8 @@ module.exports = {
         ],
       },
     ];
+
+    await queryInterface.bulkDelete('Facilities', { location: 'painan', name: ['Free WiFi', 'Free Parking'] });
 
     for (const fac of facilities) {
       const [existing] = await queryInterface.sequelize.query(
@@ -464,7 +451,7 @@ module.exports = {
         location: 'padang',
       },
       {
-        title: "Mushola Syari'ah",
+        title: "Musholla",
         imageUrl: '/uploads/galleries/padang-gallery-mushola-1.webp',
         location: 'padang',
       },
@@ -777,7 +764,6 @@ module.exports = {
       },
       { key: 'footer_phone', value: '0811 6617 717' },
       { key: 'footer_phone_padang', value: '0811 6670 024' },
-      { key: 'footer_show_newsletter', value: 'false' },
       {
         key: 'galleries_subtitle',
         value:
@@ -954,13 +940,14 @@ module.exports = {
 
     await queryInterface.sequelize.transaction(async (transaction) => {
       for (const setting of settings) {
+        const value = recoveredAboutSettings[setting.key] ?? setting.value;
         await queryInterface.sequelize.query(
           `INSERT INTO "Settings" (key, value, "createdAt", "updatedAt")
            VALUES (:key, :value, :now, :now)
            ON CONFLICT (key) DO UPDATE
            SET value = EXCLUDED.value, "updatedAt" = EXCLUDED."updatedAt"`,
           {
-            replacements: { key: setting.key, value: setting.value, now },
+            replacements: { key: setting.key, value, now },
             transaction,
           }
         );

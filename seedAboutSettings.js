@@ -17,7 +17,8 @@ Setiap sudut di Hannah Hotel menyimpan cerita, dan setiap tamu adalah bagian pen
 
 Hari ini, Hannah Hotel tidak hanya sekadar tempat untuk menginap, melainkan ruang untuk menciptakan memori indah, baik untuk liburan keluarga, perjalanan bisnis, maupun momen-momen istimewa lainnya. Kami berterima kasih kepada Anda yang terus memilih kami sebagai rumah kedua Anda.`,
   vision_text: 'Menjadi pionir dalam industri perhotelan yang menghadirkan harmoni sempurna antara kemewahan modern, kehangatan pelayanan lokal, dan komitmen terhadap pariwisata berkelanjutan.',
-  missions_json: JSON.stringify(missions)
+  missions_json: JSON.stringify(missions),
+  ...require('./src/data/recovered-about-settings.json')
 };
 
 async function seedSettings() {

@@ -32,7 +32,7 @@ test('contact page has two editable branches, Padang map, and no message form', 
       assert.ok(html.includes('Cabang <!-- -->Padang'));
       assert.ok(html.includes('Cabang <!-- -->Painan'));
       assert.ok(html.includes('role="tabpanel"'));
-      assert.ok(html.includes('>Telepon sekarang</a>'));
+      assert.ok(html.includes('>Hubungi Sekarang</a>'));
       assert.ok(html.includes(values.address));
       assert.ok(html.includes(`href="tel:${values.phone}"`));
       assert.ok(html.includes(`href="mailto:${values.email}"`));
