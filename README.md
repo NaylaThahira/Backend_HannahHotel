@@ -29,6 +29,36 @@
 
 Periksa koneksi pada `http://localhost:5000/api/health`.
 
+## Koneksi PostgreSQL Supabase (production)
+
+Backend production menggunakan PostgreSQL melalui Session Pooler Supabase dengan TLS dan verifikasi sertifikat aktif. Gunakan parameter koneksi dari menu **Connect → Session pooler** di Supabase.
+
+Simpan konfigurasi berikut sebagai environment variable pada hosting, atau di `.env.production` untuk pengujian production dari komputer lokal:
+
+```dotenv
+NODE_ENV=production
+DB_HOST=<host-session-pooler>
+DB_PORT=5432
+DB_NAME=postgres
+DB_USER=<user-session-pooler>
+DB_PASSWORD=<password-database>
+FRONTEND_ORIGIN=<url-frontend>
+JWT_SECRET=<secret-minimal-32-karakter>
+REVALIDATE_SECRET=<secret-minimal-32-karakter>
+```
+
+Sertifikat CA publik `prod-ca-2021.crt` diperlukan dalam repository agar tersedia saat deployment. Sertifikat dapat diperbarui dari [pengaturan SSL Supabase](https://supabase.com/docs/guides/platform/ssl-enforcement). Konfigurasi juga mendukung `DB_SSL_CA` berisi PEM jika hosting menyediakan sertifikat melalui environment variable. Verifikasi sertifikat selalu aktif pada production.
+
+Environment variable `DB_*` diprioritaskan. Nama `POSTGRES_*` lama masih didukung pada production selama perpindahan konfigurasi hosting. Development dan test membaca `.env`, sedangkan production membaca `.env.production` jika berkas tersebut tersedia. Variabel yang sudah disediakan oleh hosting memiliki prioritas atas berkas lokal. Simpan password dan secret hanya di environment hosting atau berkas `.env*` yang diabaikan Git.
+
+Sequelize CLI menggunakan konfigurasi yang sama dengan server. Untuk memeriksa status migration di production, jalankan:
+
+```powershell
+npm run db:status -- --env production
+```
+
+Jika tabel perlu disiapkan pada database baru, gunakan `npm run db:migrate -- --env production`. Jika data PostgreSQL lokal akan dipindahkan utuh, pulihkan backup database beserta riwayat migration terlebih dahulu. Periksa koneksi server melalui `/api/health`.
+
 ## Admin Painan dan Padang
 
 Jalankan `npm run db:migrate` untuk menambahkan lokasi tanpa menghapus data lama. Seluruh kamar lama menjadi milik Painan. Email admin lama berubah menjadi `admin@hannahhotelpainan.com`; akun `admin@hannahhotelpadang.com` memakai password lama yang sama. Pada database baru, jalankan migration lalu seed; password awal keduanya `admin123`.

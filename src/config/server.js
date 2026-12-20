@@ -2,7 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const morgan = require("morgan");
 const path = require("path");
-require("dotenv").config();
+require("./environment").loadEnvironment();
 
 // Fail fast in production if required secrets are missing or too weak
 const { getJwtSecret, getRevalidateSecret } = require("../utils/security");

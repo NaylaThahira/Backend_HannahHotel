@@ -1,48 +1,55 @@
-require('dotenv').config();
+'use strict';
 
-const defaultPool = {
-  max: Number(process.env.DB_POOL_MAX || 10),
-  min: 2,
-  acquire: 30000,
-  idle: 10000
-};
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadEnvironment } = require('./environment');
 
-module.exports = {
-  development: {
-    username: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
-    host: process.env.DB_HOST,
-    port: process.env.DB_PORT,
+function databaseConfig(environment) {
+  const env = loadEnvironment(environment, { ...process.env });
+  const isProduction = environment === 'production';
+
+  const config = {
+    username: env.DB_USER ?? (isProduction ? env.POSTGRES_USER : undefined),
+    password: env.DB_PASSWORD ?? (isProduction ? env.POSTGRES_PASSWORD : undefined),
+    database: environment === 'test'
+      ? env.DB_NAME_TEST
+      : env.DB_NAME ?? (isProduction ? env.POSTGRES_DB : undefined),
+    host: env.DB_HOST ?? (isProduction ? env.POSTGRES_HOST : undefined),
+    port: env.DB_PORT ?? (isProduction ? env.POSTGRES_PORT : undefined),
     dialect: 'postgres',
     logging: false,
-    pool: defaultPool
-  },
-  test: {
-    username: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME_TEST,
-    host: process.env.DB_HOST,
-    port: process.env.DB_PORT,
-    dialect: 'postgres',
-    logging: false,
-    pool: defaultPool
-  },
-  production: {
-    username: process.env.POSTGRES_USER,
-    password: process.env.POSTGRES_PASSWORD,
-    database: process.env.POSTGRES_DB,
-    host: process.env.POSTGRES_HOST,
-    port: process.env.POSTGRES_PORT,
-    dialect: 'postgres',
-    logging: false,
-    pool: defaultPool,
-    dialectOptions: {
+    pool: {
+      max: Number(env.DB_POOL_MAX || 10),
+      min: 2,
+      acquire: 30000,
+      idle: 10000,
+    },
+  };
+
+  if (isProduction) {
+    const ca = env.DB_SSL_CA?.replace(/\\n/g, '\n').trim()
+      || fs.readFileSync(path.resolve(__dirname, '../../prod-ca-2021.crt'), 'utf8');
+
+    config.dialectOptions = {
       ssl: {
         require: true,
-        rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
-        ...(process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA.replace(/\\n/g, '\n') } : {})
-      }
-    }
+        rejectUnauthorized: true,
+        ca,
+      },
+    };
   }
+
+  return config;
+}
+
+module.exports = {
+  get development() {
+    return databaseConfig('development');
+  },
+  get test() {
+    return databaseConfig('test');
+  },
+  get production() {
+    return databaseConfig('production');
+  },
 };
